@@ -6,3 +6,15 @@ coverage/
 *.log
 .env*
 !.env.example
+
+# Firebase config & local credentials
+firebase-applet-config.json
+!firebase-applet-config.example.json
+serviceAccount*.json
+*firebase-adminsdk*.json
+.firebase/
+firebase-debug*.log
+*.pem
+*.key
+*.local
+
