@@ -1,0 +1,168 @@
+{
+  "entities": {
+    "User": {
+      "title": "User",
+      "description": "Private profile and engineering presence for a signed-in DevSync user.",
+      "type": "object",
+      "properties": {
+        "displayName": { "type": "string", "maxLength": 100 },
+        "email": { "type": "string", "maxLength": 200 },
+        "photoURL": { "type": "string", "maxLength": 500 },
+        "specialization": { "type": "string", "maxLength": 80 },
+        "status": {
+          "type": "string",
+          "enum": ["Available", "In Deep Work", "Out of Office"]
+        },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["displayName", "email", "specialization", "status", "createdAt", "updatedAt"]
+    },
+    "Project": {
+      "title": "Project",
+      "description": "A project managed within DevSync with optional default LOB, Process, and Sub-Process classification.",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string", "maxLength": 100 },
+        "description": { "type": "string", "maxLength": 500 },
+        "lob": { "type": "string", "maxLength": 80 },
+        "process": { "type": "string", "maxLength": 100 },
+        "subProcess": { "type": "string", "maxLength": 120 },
+        "ownerId": { "type": "string", "maxLength": 128 },
+        "memberIds": { "type": "array", "description": "Bounded list of up to 20 member UIDs." },
+        "status": { "type": "string", "enum": ["active", "archived", "completed"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["name", "description", "ownerId", "memberIds", "status", "createdAt", "updatedAt"]
+    },
+    "Task": {
+      "title": "Task",
+      "description": "A specific engineering task inside a project tagged with LOB, Process, and Sub-Process.",
+      "type": "object",
+      "properties": {
+        "projectId": { "type": "string", "maxLength": 128 },
+        "title": { "type": "string", "maxLength": 200 },
+        "description": { "type": "string", "maxLength": 1000 },
+        "lob": { "type": "string", "maxLength": 80 },
+        "process": { "type": "string", "maxLength": 100 },
+        "subProcess": { "type": "string", "maxLength": 120 },
+        "status": { "type": "string", "enum": ["todo", "in-progress", "review", "done"] },
+        "priority": { "type": "string", "enum": ["low", "medium", "high", "critical"] },
+        "assigneeName": { "type": "string", "maxLength": 100 },
+        "dueDate": { "type": "string", "maxLength": 40 },
+        "commentsCount": { "type": "number" },
+        "creatorId": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "projectId",
+        "title",
+        "description",
+        "status",
+        "priority",
+        "assigneeName",
+        "dueDate",
+        "commentsCount",
+        "creatorId",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "Activity": {
+      "title": "Activity",
+      "description": "Immutable activity log entry for a project.",
+      "type": "object",
+      "properties": {
+        "projectId": { "type": "string", "maxLength": 128 },
+        "actorId": { "type": "string", "maxLength": 128 },
+        "actorName": { "type": "string", "maxLength": 100 },
+        "action": { "type": "string", "maxLength": 240 },
+        "category": { "type": "string", "enum": ["task", "project", "template", "team"] },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["projectId", "actorId", "actorName", "action", "category", "createdAt"]
+    },
+    "SquadMember": {
+      "title": "SquadMember",
+      "description": "A team member entry scoped to a specific project.",
+      "type": "object",
+      "properties": {
+        "projectId": { "type": "string", "maxLength": 128 },
+        "name": { "type": "string", "maxLength": 100 },
+        "email": { "type": "string", "maxLength": 200 },
+        "specialization": { "type": "string", "maxLength": 80 },
+        "permissionTier": {
+          "type": "string",
+          "enum": ["Full System Admin", "Project Lead", "Contributor", "External Observer"]
+        },
+        "status": {
+          "type": "string",
+          "enum": ["Available", "In Deep Work", "Out of Office", "Invited"]
+        },
+        "addedBy": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "projectId",
+        "name",
+        "email",
+        "specialization",
+        "permissionTier",
+        "status",
+        "addedBy",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "Template": {
+      "title": "Template",
+      "description": "Reusable custom work blueprint with pre-defined task titles and optional LOB/Process/Sub-Process tags.",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string", "maxLength": 100 },
+        "description": { "type": "string", "maxLength": 500 },
+        "category": {
+          "type": "string",
+          "enum": ["Frontend", "Backend", "Infrastructure", "Data"]
+        },
+        "lob": { "type": "string", "maxLength": 80 },
+        "process": { "type": "string", "maxLength": 100 },
+        "subProcess": { "type": "string", "maxLength": 120 },
+        "defaultTasks": { "type": "array", "description": "Bounded list of up to 20 task title strings." },
+        "creatorId": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["name", "description", "category", "defaultTasks", "creatorId", "createdAt", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "users/{userId}": {
+      "schema": { "$ref": "#/entities/User" },
+      "description": "Private user profiles isolated to the profile owner."
+    },
+    "projects/{projectId}": {
+      "schema": { "$ref": "#/entities/Project" },
+      "description": "Projects accessible only to their owner and listed members."
+    },
+    "projects/{projectId}/tasks/{taskId}": {
+      "schema": { "$ref": "#/entities/Task" },
+      "description": "Tasks belonging to a project, gated by parent project membership."
+    },
+    "projects/{projectId}/activities/{activityId}": {
+      "schema": { "$ref": "#/entities/Activity" },
+      "description": "Immutable activity audit log for a project."
+    },
+    "projects/{projectId}/members/{memberId}": {
+      "schema": { "$ref": "#/entities/SquadMember" },
+      "description": "Engineering roster entries scoped to a project."
+    },
+    "templates/{templateId}": {
+      "schema": { "$ref": "#/entities/Template" },
+      "description": "User-owned reusable project blueprints."
+    }
+  }
+}

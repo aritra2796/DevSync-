@@ -1,0 +1,6 @@
+{
+  "name": "DevSync",
+  "description": "A high-performance workspace for senior developers featuring AI-powered project monitoring, custom work templates, and real-time team collaboration.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

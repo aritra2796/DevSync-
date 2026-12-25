@@ -1,0 +1,326 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // -------------------------------------------------------------------------
+    // 1. Global Safety Net (Default Deny)
+    // -------------------------------------------------------------------------
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // -------------------------------------------------------------------------
+    // 2. Primitives & Global Helpers
+    // -------------------------------------------------------------------------
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isProjectMember(projectId) {
+      let project = get(/databases/$(database)/documents/projects/$(projectId));
+      return isSignedIn() &&
+             project != null &&
+             (project.data.ownerId == request.auth.uid ||
+              request.auth.uid in project.data.memberIds);
+    }
+
+    function isProjectOwner(projectId) {
+      let project = get(/databases/$(database)/documents/projects/$(projectId));
+      return isSignedIn() &&
+             project != null &&
+             project.data.ownerId == request.auth.uid;
+    }
+
+    function isValidTaxonomy(data) {
+      return (!('lob' in data) || (data.lob is string && data.lob.size() <= 80)) &&
+             (!('process' in data) || (data.process is string && data.process.size() <= 100)) &&
+             (!('subProcess' in data) || (data.subProcess is string && data.subProcess.size() <= 120));
+    }
+
+    // -------------------------------------------------------------------------
+    // 3. Entity Validation Blueprints
+    // -------------------------------------------------------------------------
+    function isValidUser(data) {
+      return data.keys().hasAll(['displayName', 'email', 'specialization', 'status', 'createdAt', 'updatedAt']) &&
+             data.keys().hasOnly(['displayName', 'email', 'photoURL', 'specialization', 'status', 'createdAt', 'updatedAt']) &&
+             data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 100 &&
+             data.email is string && data.email.size() >= 3 && data.email.size() <= 200 &&
+             (!('photoURL' in data) || (data.photoURL is string && data.photoURL.size() <= 500)) &&
+             data.specialization is string && data.specialization.size() >= 1 && data.specialization.size() <= 80 &&
+             data.status in ['Available', 'In Deep Work', 'Out of Office'] &&
+             data.createdAt is timestamp &&
+             data.updatedAt is timestamp;
+    }
+
+    function isValidProject(data) {
+      return data.keys().hasAll(['name', 'description', 'ownerId', 'memberIds', 'status', 'createdAt', 'updatedAt']) &&
+             data.keys().hasOnly(['name', 'description', 'lob', 'process', 'subProcess', 'ownerId', 'memberIds', 'status', 'createdAt', 'updatedAt']) &&
+             data.name is string && data.name.size() >= 1 && data.name.size() <= 100 &&
+             data.description is string && data.description.size() <= 500 &&
+             isValidTaxonomy(data) &&
+             isValidId(data.ownerId) &&
+             data.memberIds is list && data.memberIds.size() >= 1 && data.memberIds.size() <= 20 &&
+             data.memberIds[0] is string &&
+             data.ownerId in data.memberIds &&
+             data.status in ['active', 'archived', 'completed'] &&
+             data.createdAt is timestamp &&
+             data.updatedAt is timestamp;
+    }
+
+    function isValidTask(data, projectId) {
+      return data.keys().hasAll([
+               'projectId', 'title', 'description', 'status', 'priority',
+               'assigneeName', 'dueDate', 'commentsCount', 'creatorId', 'createdAt', 'updatedAt'
+             ]) &&
+             data.keys().hasOnly([
+               'projectId', 'title', 'description', 'lob', 'process', 'subProcess',
+               'status', 'priority', 'assigneeName', 'dueDate', 'commentsCount',
+               'creatorId', 'createdAt', 'updatedAt'
+             ]) &&
+             data.projectId == projectId &&
+             data.title is string && data.title.size() >= 1 && data.title.size() <= 200 &&
+             data.description is string && data.description.size() <= 1000 &&
+             isValidTaxonomy(data) &&
+             data.status in ['todo', 'in-progress', 'review', 'done'] &&
+             data.priority in ['low', 'medium', 'high', 'critical'] &&
+             data.assigneeName is string && data.assigneeName.size() <= 100 &&
+             data.dueDate is string && data.dueDate.size() <= 40 &&
+             data.commentsCount is int && data.commentsCount >= 0 && data.commentsCount <= 10000 &&
+             isValidId(data.creatorId) &&
+             data.createdAt is timestamp &&
+             data.updatedAt is timestamp;
+    }
+
+    function isValidActivity(data, projectId) {
+      return data.keys().hasAll(['projectId', 'actorId', 'actorName', 'action', 'category', 'createdAt']) &&
+             data.keys().hasOnly(['projectId', 'actorId', 'actorName', 'action', 'category', 'createdAt']) &&
+             data.projectId == projectId &&
+             data.actorId == request.auth.uid &&
+             data.actorName is string && data.actorName.size() >= 1 && data.actorName.size() <= 100 &&
+             data.action is string && data.action.size() >= 1 && data.action.size() <= 240 &&
+             data.category in ['task', 'project', 'template', 'team'] &&
+             data.createdAt == request.time;
+    }
+
+    function isValidSquadMember(data, projectId) {
+      return data.keys().hasAll([
+               'projectId', 'name', 'email', 'specialization', 'permissionTier',
+               'status', 'addedBy', 'createdAt', 'updatedAt'
+             ]) &&
+             data.keys().hasOnly([
+               'projectId', 'name', 'email', 'specialization', 'permissionTier',
+               'status', 'addedBy', 'createdAt', 'updatedAt'
+             ]) &&
+             data.projectId == projectId &&
+             data.name is string && data.name.size() >= 1 && data.name.size() <= 100 &&
+             data.email is string && data.email.size() >= 3 && data.email.size() <= 200 &&
+             data.specialization is string && data.specialization.size() >= 1 && data.specialization.size() <= 80 &&
+             data.permissionTier in ['Full System Admin', 'Project Lead', 'Contributor', 'External Observer'] &&
+             data.status in ['Available', 'In Deep Work', 'Out of Office', 'Invited'] &&
+             isValidId(data.addedBy) &&
+             data.createdAt is timestamp &&
+             data.updatedAt is timestamp;
+    }
+
+    function isValidTemplate(data) {
+      return data.keys().hasAll(['name', 'description', 'category', 'defaultTasks', 'creatorId', 'createdAt', 'updatedAt']) &&
+             data.keys().hasOnly(['name', 'description', 'category', 'lob', 'process', 'subProcess', 'defaultTasks', 'creatorId', 'createdAt', 'updatedAt']) &&
+             data.name is string && data.name.size() >= 1 && data.name.size() <= 100 &&
+             data.description is string && data.description.size() <= 500 &&
+             data.category in ['Frontend', 'Backend', 'Infrastructure', 'Data'] &&
+             isValidTaxonomy(data) &&
+             data.defaultTasks is list && data.defaultTasks.size() <= 20 &&
+             (data.defaultTasks.size() == 0 || data.defaultTasks[0] is string) &&
+             isValidId(data.creatorId) &&
+             data.createdAt is timestamp &&
+             data.updatedAt is timestamp;
+    }
+
+    // -------------------------------------------------------------------------
+    // 4. Users Collection (Strict PII Isolation)
+    // -------------------------------------------------------------------------
+    match /users/{userId} {
+      allow get: if isSignedIn() && isValidId(userId) && isOwner(userId);
+      allow list: if false;
+      allow create: if isVerifiedUser() &&
+                       isValidId(userId) &&
+                       isOwner(userId) &&
+                       isValidUser(incoming()) &&
+                       incoming().createdAt == request.time &&
+                       incoming().updatedAt == request.time;
+      allow update: if isVerifiedUser() &&
+                       isValidId(userId) &&
+                       isOwner(userId) &&
+                       isValidUser(incoming()) &&
+                       incoming().email == existing().email &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().updatedAt == request.time &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'photoURL', 'specialization', 'status', 'updatedAt']);
+      allow delete: if false;
+    }
+
+    // -------------------------------------------------------------------------
+    // 5. Projects Collection & Subcollections
+    // -------------------------------------------------------------------------
+    match /projects/{projectId} {
+      allow get: if isSignedIn() &&
+                    isValidId(projectId) &&
+                    (existing().ownerId == request.auth.uid || request.auth.uid in existing().memberIds);
+      allow list: if isSignedIn() && request.auth.uid in existing().memberIds;
+      allow create: if isVerifiedUser() &&
+                       isValidId(projectId) &&
+                       isValidProject(incoming()) &&
+                       incoming().ownerId == request.auth.uid &&
+                       incoming().createdAt == request.time &&
+                       incoming().updatedAt == request.time;
+      allow update: if isVerifiedUser() &&
+                       isValidId(projectId) &&
+                       isValidProject(incoming()) &&
+                       existing().status != 'completed' &&
+                       incoming().ownerId == existing().ownerId &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().updatedAt == request.time &&
+                       (
+                         // Action: Owner updates project metadata/status/taxonomy
+                         (existing().ownerId == request.auth.uid &&
+                          incoming().diff(existing()).affectedKeys().hasOnly(['name', 'description', 'lob', 'process', 'subProcess', 'status', 'updatedAt'])) ||
+                         // Action: Owner updates memberIds
+                         (existing().ownerId == request.auth.uid &&
+                          incoming().diff(existing()).affectedKeys().hasOnly(['memberIds', 'updatedAt']))
+                       );
+      allow delete: if isVerifiedUser() &&
+                       isValidId(projectId) &&
+                       existing().ownerId == request.auth.uid;
+
+      // Tasks Subcollection
+      match /tasks/{taskId} {
+        allow get: if isSignedIn() && isValidId(projectId) && isValidId(taskId) && isProjectMember(projectId);
+        allow list: if isSignedIn() && isValidId(projectId) && isProjectMember(projectId);
+        allow create: if isVerifiedUser() &&
+                         isValidId(projectId) &&
+                         isValidId(taskId) &&
+                         isValidTask(incoming(), projectId) &&
+                         incoming().creatorId == request.auth.uid &&
+                         incoming().createdAt == request.time &&
+                         incoming().updatedAt == request.time &&
+                         isProjectMember(projectId);
+        allow update: if isVerifiedUser() &&
+                         isValidId(projectId) &&
+                         isValidId(taskId) &&
+                         isValidTask(incoming(), projectId) &&
+                         incoming().projectId == existing().projectId &&
+                         incoming().creatorId == existing().creatorId &&
+                         incoming().createdAt == existing().createdAt &&
+                         incoming().updatedAt == request.time &&
+                         isProjectMember(projectId) &&
+                         (
+                           // Action: Creator or Owner full task edit
+                           ((existing().creatorId == request.auth.uid || isProjectOwner(projectId)) &&
+                            incoming().diff(existing()).affectedKeys().hasOnly([
+                              'title', 'description', 'lob', 'process', 'subProcess',
+                              'status', 'priority', 'assigneeName', 'dueDate', 'commentsCount', 'updatedAt'
+                            ])) ||
+                           // Action: Member workflow transition
+                           incoming().diff(existing()).affectedKeys().hasOnly([
+                             'status', 'priority', 'assigneeName', 'lob', 'process', 'subProcess', 'commentsCount', 'updatedAt'
+                           ])
+                         );
+        allow delete: if isVerifiedUser() &&
+                         isValidId(projectId) &&
+                         isValidId(taskId) &&
+                         isProjectMember(projectId);
+      }
+
+      // Immutable Activity Subcollection
+      match /activities/{activityId} {
+        allow get: if isSignedIn() && isValidId(projectId) && isValidId(activityId) && isProjectMember(projectId);
+        allow list: if isSignedIn() && isValidId(projectId) && isProjectMember(projectId);
+        allow create: if isVerifiedUser() &&
+                         isValidId(projectId) &&
+                         isValidId(activityId) &&
+                         isValidActivity(incoming(), projectId) &&
+                         isProjectMember(projectId);
+        allow update, delete: if false;
+      }
+
+      // Project Squad Members Subcollection
+      match /members/{memberId} {
+        allow get: if isSignedIn() && isValidId(projectId) && isValidId(memberId) && isProjectMember(projectId);
+        allow list: if isSignedIn() && isValidId(projectId) && isProjectMember(projectId);
+        allow create: if isVerifiedUser() &&
+                         isValidId(projectId) &&
+                         isValidId(memberId) &&
+                         isValidSquadMember(incoming(), projectId) &&
+                         incoming().addedBy == request.auth.uid &&
+                         incoming().createdAt == request.time &&
+                         incoming().updatedAt == request.time &&
+                         isProjectMember(projectId);
+        allow update: if isVerifiedUser() &&
+                         isValidId(projectId) &&
+                         isValidId(memberId) &&
+                         isValidSquadMember(incoming(), projectId) &&
+                         incoming().projectId == existing().projectId &&
+                         incoming().addedBy == existing().addedBy &&
+                         incoming().createdAt == existing().createdAt &&
+                         incoming().updatedAt == request.time &&
+                         isProjectMember(projectId) &&
+                         (
+                           // Action: Update status or specialization/tier
+                           incoming().diff(existing()).affectedKeys().hasOnly([
+                             'status', 'specialization', 'permissionTier', 'updatedAt'
+                           ])
+                         );
+        allow delete: if isVerifiedUser() &&
+                         isValidId(projectId) &&
+                         isValidId(memberId) &&
+                         isProjectMember(projectId);
+      }
+    }
+
+    // -------------------------------------------------------------------------
+    // 6. Templates Collection (Owner-Scoped Blueprints)
+    // -------------------------------------------------------------------------
+    match /templates/{templateId} {
+      allow get: if isSignedIn() && isValidId(templateId) && existing().creatorId == request.auth.uid;
+      allow list: if isSignedIn() && existing().creatorId == request.auth.uid;
+      allow create: if isVerifiedUser() &&
+                       isValidId(templateId) &&
+                       isValidTemplate(incoming()) &&
+                       incoming().creatorId == request.auth.uid &&
+                       incoming().createdAt == request.time &&
+                       incoming().updatedAt == request.time;
+      allow update: if isVerifiedUser() &&
+                       isValidId(templateId) &&
+                       isValidTemplate(incoming()) &&
+                       existing().creatorId == request.auth.uid &&
+                       incoming().creatorId == existing().creatorId &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().updatedAt == request.time &&
+                       incoming().diff(existing()).affectedKeys().hasOnly([
+                         'name', 'description', 'category', 'lob', 'process', 'subProcess', 'defaultTasks', 'updatedAt'
+                       ]);
+      allow delete: if isVerifiedUser() &&
+                       isValidId(templateId) &&
+                       existing().creatorId == request.auth.uid;
+    }
+  }
+}
